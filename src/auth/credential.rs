@@ -7,7 +7,9 @@ use crate::{
         api::AuthApiClient,
         config::{AuthConfigKind, PasscodeMode},
         wire::{LoginCredentialWire, PasscodeWire},
+        workload_identity::{self, WorkloadIdentityProvider},
     },
+    error::AuthError,
 };
 
 #[cfg(feature = "external-browser-sso")]
@@ -28,6 +30,10 @@ pub(crate) enum PreparedLoginCredential {
     ExternalBrowser {
         token: String,
         proof_key: Option<String>,
+    },
+    WorkloadIdentity {
+        provider: WorkloadIdentityProvider,
+        token: String,
     },
 }
 
@@ -54,6 +60,10 @@ impl PreparedLoginCredential {
             Self::ExternalBrowser { token, proof_key } => LoginCredentialWire::ExternalBrowser {
                 token,
                 proof_key: proof_key.as_deref(),
+            },
+            Self::WorkloadIdentity { provider, token } => LoginCredentialWire::WorkloadIdentity {
+                provider: provider.as_wire(),
+                token,
             },
         }
     }
@@ -122,6 +132,22 @@ impl LoginCredentialProvider for AuthConfig {
                 Ok(PreparedLoginCredential::ExternalBrowser {
                     token: credential.token,
                     proof_key: credential.proof_key,
+                })
+            }
+            AuthConfigKind::WorkloadIdentity(config) => {
+                let base_url = _client.base_url();
+                if !workload_identity::is_allowed_destination(base_url) {
+                    let destination = base_url.origin().ascii_serialization();
+                    return Err(AuthError::workload_identity_destination(&destination).into());
+                }
+                let token = config
+                    .source()
+                    .attestation()
+                    .await
+                    .map_err(AuthError::workload_identity)?;
+                Ok(PreparedLoginCredential::WorkloadIdentity {
+                    provider: config.provider(),
+                    token,
                 })
             }
         }
@@ -245,6 +271,115 @@ mod tests {
             credential,
             PreparedLoginCredential::OAuth("oauth-token".to_string())
         );
+    }
+
+    mod workload_identity {
+        use std::{
+            error::Error as _,
+            sync::atomic::{AtomicUsize, Ordering},
+        };
+
+        use crate::{ErrorKind, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture};
+
+        use super::*;
+
+        fn snowflake_client() -> AuthApiClient {
+            AuthApiClient::new(Arc::new(ApiContext::new(
+                reqwest::Client::new(),
+                Url::parse("https://myaccount.snowflakecomputing.com/")
+                    .expect("test base URL must parse"),
+            )))
+        }
+
+        fn context() -> LoginContext<'static> {
+            LoginContext {
+                username: "",
+                account: "myaccount",
+            }
+        }
+
+        /// Counts the calls and returns a different attestation on each one.
+        struct CountingAttestation {
+            calls: Arc<AtomicUsize>,
+        }
+
+        impl WorkloadIdentityAttestation for CountingAttestation {
+            fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
+                Box::pin(async move {
+                    let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+                    Ok(format!("attestation-{call}"))
+                })
+            }
+        }
+
+        struct FailingAttestation;
+
+        impl WorkloadIdentityAttestation for FailingAttestation {
+            fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
+                Box::pin(async { Err("sts unavailable".into()) })
+            }
+        }
+
+        fn counting_auth() -> (AuthConfig, Arc<AtomicUsize>) {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let source = CountingAttestation {
+                calls: Arc::clone(&calls),
+            };
+            let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, source);
+            (auth, calls)
+        }
+
+        #[tokio::test]
+        async fn a_new_attestation_is_requested_on_each_login() {
+            let (auth, calls) = counting_auth();
+            let client = snowflake_client();
+
+            let first = auth.prepare(&client, context()).await.unwrap();
+            let second = auth.prepare(&client, context()).await.unwrap();
+
+            assert_eq!(
+                first,
+                PreparedLoginCredential::WorkloadIdentity {
+                    provider: WorkloadIdentityProvider::Aws,
+                    token: "attestation-1".to_string(),
+                }
+            );
+            assert_eq!(
+                second,
+                PreparedLoginCredential::WorkloadIdentity {
+                    provider: WorkloadIdentityProvider::Aws,
+                    token: "attestation-2".to_string(),
+                }
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 2);
+            assert!(!first.requires_request_id());
+        }
+
+        #[tokio::test]
+        async fn a_non_snowflake_host_is_rejected_before_the_attestation() {
+            let (auth, calls) = counting_auth();
+
+            let err = auth.prepare(&dummy_client(), context()).await.unwrap_err();
+
+            assert_eq!(err.kind(), ErrorKind::Auth);
+            assert!(err.to_string().contains("https://example.com"));
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        }
+
+        #[tokio::test]
+        async fn a_failed_attestation_keeps_its_cause_as_the_error_source() {
+            let auth =
+                AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, FailingAttestation);
+
+            let err = auth
+                .prepare(&snowflake_client(), context())
+                .await
+                .unwrap_err();
+
+            assert_eq!(err.kind(), ErrorKind::Auth);
+            assert_eq!(err.to_string(), "workload identity attestation error");
+            assert_eq!(err.source().unwrap().to_string(), "sts unavailable");
+        }
     }
 
     #[cfg(feature = "key-pair-auth")]
