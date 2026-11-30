@@ -34,6 +34,15 @@ impl Display for Error {
             Repr::Auth(AuthError::ExternalBrowser { message, .. }) => {
                 write!(f, "external browser authentication error: {message}")
             }
+            Repr::Auth(AuthError::WorkloadIdentityDestination { destination }) => {
+                write!(
+                    f,
+                    "workload identity: {destination} is not an https Snowflake host"
+                )
+            }
+            Repr::Auth(AuthError::WorkloadIdentity(_source)) => {
+                f.write_str("workload identity attestation error")
+            }
             Repr::Network {
                 error: NetworkError::Http(_source),
                 ..
@@ -216,6 +225,7 @@ impl StdError for Error {
                 source: Some(source),
                 ..
             }) => Some(source.as_ref()),
+            Repr::Auth(AuthError::WorkloadIdentity(source)) => Some(source.as_ref()),
             Repr::Timeout {
                 error: TimeoutError::Request(source),
                 ..

@@ -1,4 +1,8 @@
-use std::fmt;
+use std::{fmt, sync::Arc};
+
+use crate::auth::workload_identity::{
+    WorkloadIdentityAttestation, WorkloadIdentityConfig, WorkloadIdentityProvider,
+};
 
 #[cfg(feature = "external-browser-sso")]
 use crate::auth::external_browser::ExternalBrowserConfig;
@@ -16,6 +20,7 @@ pub(crate) enum AuthConfigKind {
     OAuth(OAuthConfig),
     #[cfg(feature = "external-browser-sso")]
     ExternalBrowser(ExternalBrowserConfig),
+    WorkloadIdentity(WorkloadIdentityConfig),
 }
 
 impl AuthConfig {
@@ -39,6 +44,45 @@ impl AuthConfig {
     pub fn oauth(token: impl Into<String>) -> Self {
         Self {
             kind: AuthConfigKind::OAuth(OAuthConfig::new(token)),
+        }
+    }
+
+    /// Workload identity federation: the caller proves its cloud identity
+    /// (for example its AWS IAM role) instead of sending a secret.
+    ///
+    /// - The connector asks `source` for a new attestation on every login,
+    ///   because an attestation expires.
+    /// - Snowflake finds the user from the attestation, so the username given to
+    ///   [`ClientConfig::new`](crate::ClientConfig::new) may be empty.
+    /// - The login fails, before `source` is called, unless the URL is an HTTPS
+    ///   Snowflake host (`*.snowflakecomputing.com`, `.cn` or `.mil`).
+    ///
+    /// ```rust
+    /// use snowflake_connector_rs::{
+    ///     AuthConfig, ClientConfig, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture,
+    ///     WorkloadIdentityProvider,
+    /// };
+    ///
+    /// struct Attestation;
+    ///
+    /// impl WorkloadIdentityAttestation for Attestation {
+    ///     fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
+    ///         Box::pin(async { Ok("<attestation from the cloud provider>".to_owned()) })
+    ///     }
+    /// }
+    ///
+    /// let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, Attestation);
+    /// let _config = ClientConfig::new("", "myaccount", auth);
+    /// ```
+    pub fn workload_identity(
+        provider: WorkloadIdentityProvider,
+        source: impl WorkloadIdentityAttestation + 'static,
+    ) -> Self {
+        Self {
+            kind: AuthConfigKind::WorkloadIdentity(WorkloadIdentityConfig::new(
+                provider,
+                Arc::new(source),
+            )),
         }
     }
 
@@ -106,6 +150,11 @@ impl fmt::Debug for AuthConfig {
             }
             AuthConfigKind::OAuth(_) => f
                 .debug_tuple("AuthConfig::OAuth")
+                .field(&"<redacted>")
+                .finish(),
+            AuthConfigKind::WorkloadIdentity(config) => f
+                .debug_tuple("AuthConfig::WorkloadIdentity")
+                .field(&config.provider())
                 .field(&"<redacted>")
                 .finish(),
             #[cfg(feature = "external-browser-sso")]
@@ -297,6 +346,34 @@ mod tests {
         let debug = format!("{:?}", AuthConfig::oauth("oauth-token"));
         assert!(debug.contains("AuthConfig::OAuth"));
         assert!(!debug.contains("oauth-token"));
+    }
+
+    struct StaticAttestation;
+
+    impl crate::WorkloadIdentityAttestation for StaticAttestation {
+        fn attestation(&self) -> crate::WorkloadIdentityAttestationFuture<'_> {
+            Box::pin(async { Ok("attestation-secret".to_owned()) })
+        }
+    }
+
+    #[test]
+    fn workload_identity_debug_shows_provider_and_redacts_source() {
+        let debug = format!(
+            "{:?}",
+            AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, StaticAttestation)
+        );
+        assert!(debug.contains("AuthConfig::WorkloadIdentity"));
+        assert!(debug.contains("Aws"));
+        assert!(debug.contains("<redacted>"));
+        assert!(!debug.contains("attestation-secret"));
+    }
+
+    #[test]
+    fn configs_stay_unwind_safe_with_workload_identity() {
+        fn assert_unwind_safe<T: std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+
+        assert_unwind_safe::<AuthConfig>();
+        assert_unwind_safe::<crate::ClientConfig>();
     }
 
     #[cfg(feature = "key-pair-auth")]
