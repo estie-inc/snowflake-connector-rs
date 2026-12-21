@@ -32,7 +32,7 @@ pub(crate) struct LoginBody<'a> {
 pub(crate) struct LoginData<'a> {
     #[serde(rename = "ACCOUNT_NAME")]
     pub(crate) account_name: &'a str,
-    #[serde(rename = "LOGIN_NAME")]
+    #[serde(rename = "LOGIN_NAME", skip_serializing_if = "str::is_empty")]
     pub(crate) login_name: &'a str,
     #[serde(flatten)]
     pub(crate) credential: LoginCredentialWire<'a>,
@@ -292,7 +292,6 @@ mod tests {
             json!({
                 "data": {
                     "ACCOUNT_NAME": "account",
-                    "LOGIN_NAME": "",
                     "AUTHENTICATOR": "WORKLOAD_IDENTITY",
                     "PROVIDER": "AWS",
                     "TOKEN": "attestation",

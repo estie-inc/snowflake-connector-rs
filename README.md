@@ -121,24 +121,15 @@ let auth = AuthConfig::oauth("OAUTH_ACCESS_TOKEN");
 
 ### Workload identity
 
-Workload identity federation: the workload proves its cloud identity (for example its AWS IAM role) instead of sending a secret. The application supplies the attestation through `WorkloadIdentityAttestation`, and the connector asks for a new one on every login, because an attestation expires. Snowflake finds the user from the attestation, so the username may be empty. The login fails unless the URL is an HTTPS Snowflake host.
+Authenticate with a workload identity attestation, requested on every login. Building the attestation is the caller's responsibility; see `AuthConfig::workload_identity` for details.
 
 ```rust
-use snowflake_connector_rs::{
-    AuthConfig, ClientConfig, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture,
-    WorkloadIdentityProvider,
-};
+use snowflake_connector_rs::{AuthConfig, ClientConfig};
 
-struct Attestation;
-
-impl WorkloadIdentityAttestation for Attestation {
-    fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
-        // For example, a signed AWS `GetCallerIdentity` request or an STS JWT.
-        Box::pin(async { fetch_attestation().await })
-    }
-}
-
-let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, Attestation);
+let auth = AuthConfig::workload_identity("OIDC", || async {
+    let token = tokio::fs::read_to_string("/path/to/oidc/token").await?;
+    Ok(token.trim().to_owned())
+});
 let config = ClientConfig::new("", "ACCOUNT", auth);
 ```
 

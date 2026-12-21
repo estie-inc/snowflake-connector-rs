@@ -81,8 +81,7 @@ mod test_support;
 
 pub use auth::config::{AuthConfig, PasswordConfig};
 pub use auth::workload_identity::{
-    WorkloadIdentityAttestation, WorkloadIdentityAttestationError,
-    WorkloadIdentityAttestationFuture, WorkloadIdentityProvider,
+    WorkloadIdentityAttestationFuture, WorkloadIdentityAttestationSource,
 };
 pub use client::Client;
 pub use config::{
