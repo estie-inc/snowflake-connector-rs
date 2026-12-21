@@ -7,7 +7,6 @@ use crate::{
         api::AuthApiClient,
         config::{AuthConfigKind, PasscodeMode},
         wire::{LoginCredentialWire, PasscodeWire},
-        workload_identity,
     },
     error::AuthError,
 };
@@ -134,11 +133,6 @@ impl LoginCredentialProvider for AuthConfig {
                 })
             }
             AuthConfigKind::WorkloadIdentity(config) => {
-                let base_url = _client.base_url();
-                if !workload_identity::is_allowed_destination(base_url) {
-                    let destination = base_url.origin().ascii_serialization();
-                    return Err(AuthError::workload_identity_destination(&destination).into());
-                }
                 let token = config
                     .source()
                     .attestation()
@@ -280,6 +274,7 @@ mod tests {
 
         use crate::{
             ErrorKind, WorkloadIdentityAttestationFuture, WorkloadIdentityAttestationSource,
+            WorkloadIdentityConfig,
         };
 
         use super::*;
@@ -325,7 +320,7 @@ mod tests {
             let source = CountingAttestation {
                 calls: Arc::clone(&calls),
             };
-            let auth = AuthConfig::workload_identity("AWS", source);
+            let auth = AuthConfig::workload_identity(WorkloadIdentityConfig::new("AWS", source));
             (auth, calls)
         }
 
@@ -356,19 +351,11 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn a_non_snowflake_host_is_rejected_before_the_attestation() {
-            let (auth, calls) = counting_auth();
-
-            let err = auth.prepare(&dummy_client(), context()).await.unwrap_err();
-
-            assert_eq!(err.kind(), ErrorKind::Auth);
-            assert!(err.to_string().contains("https://example.com"));
-            assert_eq!(calls.load(Ordering::SeqCst), 0);
-        }
-
-        #[tokio::test]
         async fn a_failed_attestation_keeps_its_cause_as_the_error_source() {
-            let auth = AuthConfig::workload_identity("AWS", FailingAttestation);
+            let auth = AuthConfig::workload_identity(WorkloadIdentityConfig::new(
+                "AWS",
+                FailingAttestation,
+            ));
 
             let err = auth
                 .prepare(&snowflake_client(), context())

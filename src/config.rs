@@ -145,6 +145,7 @@ impl ClientConfig {
     /// Returns `ErrorKind::Config` when endpoint or transport configuration is invalid.
     pub(crate) fn prepare(self) -> Result<PreparedClientConfig> {
         let base_url = self.endpoint.resolve(&self.account)?;
+        self.auth.validate_destination(&base_url)?;
         let http = self.transport.build_http_client()?;
 
         Ok(PreparedClientConfig {
@@ -509,6 +510,8 @@ fn validate_proxy_url(url: Url) -> Result<Url> {
 
 #[cfg(test)]
 mod tests {
+    use crate::{ErrorKind, WorkloadIdentityConfig};
+
     use super::*;
 
     #[test]
@@ -746,5 +749,31 @@ mod tests {
         let endpoint = EndpointConfig::custom_base_url(base);
         let url = endpoint.resolve("ignored").unwrap();
         assert_eq!(url.as_str(), "https://custom.example.com/");
+    }
+
+    fn workload_identity_config(endpoint: &str) -> ClientConfig {
+        let auth = AuthConfig::workload_identity(
+            WorkloadIdentityConfig::new("OIDC", || async { Ok("attestation".to_owned()) })
+                .with_allowed_host_suffix("example.internal"),
+        );
+        ClientConfig::new("", "myaccount", auth).with_endpoint(EndpointConfig::custom_base_url(
+            Url::parse(endpoint).unwrap(),
+        ))
+    }
+
+    #[test]
+    fn workload_identity_destination_is_checked_when_preparing() {
+        assert!(
+            workload_identity_config("https://snowflake.example.internal")
+                .prepare()
+                .is_ok()
+        );
+
+        let err = workload_identity_config("https://custom.example.com")
+            .prepare()
+            .err()
+            .unwrap();
+        assert_eq!(err.kind(), ErrorKind::Config);
+        assert!(err.to_string().contains("https://custom.example.com"));
     }
 }

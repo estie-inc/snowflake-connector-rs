@@ -43,6 +43,7 @@ pub(crate) enum Repr {
 pub(crate) enum ConfigError {
     InvalidUrl(Box<str>),
     HttpClientBuild(reqwest::Error),
+    WorkloadIdentity(Box<str>),
 }
 
 #[derive(Debug)]
@@ -60,9 +61,6 @@ pub(crate) enum AuthError {
     ExternalBrowser {
         message: Box<str>,
         source: Option<Box<dyn StdError + Send + Sync>>,
-    },
-    WorkloadIdentityDestination {
-        destination: Box<str>,
     },
     WorkloadIdentity(Box<dyn StdError + Send + Sync>),
 }
