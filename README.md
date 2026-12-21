@@ -119,6 +119,29 @@ use snowflake_connector_rs::AuthConfig;
 let auth = AuthConfig::oauth("OAUTH_ACCESS_TOKEN");
 ```
 
+### Workload identity
+
+Workload identity federation: the workload proves its cloud identity (for example its AWS IAM role) instead of sending a secret. The application supplies the attestation through `WorkloadIdentityAttestation`, and the connector asks for a new one on every login, because an attestation expires. Snowflake finds the user from the attestation, so the username may be empty. The login fails unless the URL is an HTTPS Snowflake host.
+
+```rust
+use snowflake_connector_rs::{
+    AuthConfig, ClientConfig, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture,
+    WorkloadIdentityProvider,
+};
+
+struct Attestation;
+
+impl WorkloadIdentityAttestation for Attestation {
+    fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
+        // For example, a signed AWS `GetCallerIdentity` request or an STS JWT.
+        Box::pin(async { fetch_attestation().await })
+    }
+}
+
+let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, Attestation);
+let config = ClientConfig::new("", "ACCOUNT", auth);
+```
+
 ### Password and MFA
 
 Snowflake enforces MFA for password sign-ins. Without a passcode, login relies on an out-of-band approval (for example a Duo push) that must be approved interactively, so plain password auth is unsuitable for unattended use — prefer key-pair or OAuth there.

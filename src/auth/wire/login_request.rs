@@ -58,6 +58,10 @@ pub(crate) enum LoginCredentialWire<'a> {
         token: &'a str,
         proof_key: Option<&'a str>,
     },
+    WorkloadIdentity {
+        provider: &'a str,
+        token: &'a str,
+    },
 }
 
 /// MFA passcode carried alongside `PASSWORD` in a password login request.
@@ -114,6 +118,13 @@ impl Serialize for LoginCredentialWire<'_> {
                 if let Some(proof_key) = proof_key {
                     map.serialize_entry("PROOF_KEY", proof_key)?;
                 }
+                map.end()
+            }
+            Self::WorkloadIdentity { provider, token } => {
+                let mut map = serializer.serialize_map(Some(3))?;
+                map.serialize_entry("AUTHENTICATOR", "WORKLOAD_IDENTITY")?;
+                map.serialize_entry("PROVIDER", provider)?;
+                map.serialize_entry("TOKEN", token)?;
                 map.end()
             }
         }
@@ -257,6 +268,34 @@ mod tests {
                     "LOGIN_NAME": "username",
                     "AUTHENTICATOR": "OAUTH",
                     "TOKEN": "oauth-token",
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn workload_identity_login_body_matches_wire_shape() {
+        let body = LoginBody {
+            data: LoginData {
+                account_name: "account",
+                login_name: "",
+                credential: LoginCredentialWire::WorkloadIdentity {
+                    provider: "AWS",
+                    token: "attestation",
+                },
+                session_parameters: None,
+            },
+        };
+
+        assert_eq!(
+            serde_json::to_value(&body).unwrap(),
+            json!({
+                "data": {
+                    "ACCOUNT_NAME": "account",
+                    "LOGIN_NAME": "",
+                    "AUTHENTICATOR": "WORKLOAD_IDENTITY",
+                    "PROVIDER": "AWS",
+                    "TOKEN": "attestation",
                 }
             })
         );

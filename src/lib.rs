@@ -80,6 +80,10 @@ mod statement;
 mod test_support;
 
 pub use auth::config::{AuthConfig, PasswordConfig};
+pub use auth::workload_identity::{
+    WorkloadIdentityAttestation, WorkloadIdentityAttestationError,
+    WorkloadIdentityAttestationFuture, WorkloadIdentityProvider,
+};
 pub use client::Client;
 pub use config::{
     ClientConfig, EndpointConfig, ProxyConfig, QueryConfig, SessionConfig, TransportConfig,

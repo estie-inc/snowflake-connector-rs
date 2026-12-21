@@ -44,6 +44,10 @@ impl AuthApiClient {
         }
     }
 
+    pub(crate) fn base_url(&self) -> &Url {
+        self.api.base_url()
+    }
+
     #[cfg(test)]
     fn with_request_timeout(api: Arc<ApiContext>, request_timeout: Duration) -> Self {
         Self {

@@ -61,6 +61,10 @@ pub(crate) enum AuthError {
         message: Box<str>,
         source: Option<Box<dyn StdError + Send + Sync>>,
     },
+    WorkloadIdentityDestination {
+        destination: Box<str>,
+    },
+    WorkloadIdentity(Box<dyn StdError + Send + Sync>),
 }
 
 #[derive(Debug)]

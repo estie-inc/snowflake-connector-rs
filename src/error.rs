@@ -485,6 +485,16 @@ impl AuthError {
             source: Some(source.into()),
         }
     }
+
+    pub(crate) fn workload_identity_destination(destination: &str) -> Self {
+        Self::WorkloadIdentityDestination {
+            destination: destination.into(),
+        }
+    }
+
+    pub(crate) fn workload_identity(source: Box<dyn StdError + Send + Sync>) -> Self {
+        Self::WorkloadIdentity(source)
+    }
 }
 
 impl NetworkError {
