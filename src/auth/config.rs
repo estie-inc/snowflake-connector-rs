@@ -1,6 +1,8 @@
-use std::{fmt, sync::Arc};
+use std::fmt;
 
-use crate::auth::workload_identity::{WorkloadIdentityAttestationSource, WorkloadIdentityConfig};
+use url::Url;
+
+use crate::{auth::workload_identity::WorkloadIdentityConfig, error::ConfigError};
 
 #[cfg(feature = "external-browser-sso")]
 use crate::auth::external_browser::ExternalBrowserConfig;
@@ -45,29 +47,29 @@ impl AuthConfig {
         }
     }
 
-    /// Workload identity federation.
+    /// Workload identity federation. See [`WorkloadIdentityConfig`].
     ///
-    /// `provider` and the attestation from `source` are sent as `PROVIDER` and `TOKEN` as is;
-    /// building them is the caller's responsibility (e.g. `AWS`, `AZURE`, `GCP`, `OIDC`).
-    /// The username may be empty. Only HTTPS Snowflake hosts (`*.snowflakecomputing.com`, `.cn`, `.mil`) are accepted.
+    /// The username may be empty.
     ///
     /// ```rust
-    /// use snowflake_connector_rs::{AuthConfig, ClientConfig};
+    /// use snowflake_connector_rs::{AuthConfig, ClientConfig, WorkloadIdentityConfig};
     ///
-    /// let auth = AuthConfig::workload_identity("OIDC", || async {
+    /// let auth = AuthConfig::workload_identity(WorkloadIdentityConfig::new("OIDC", || async {
     ///     Ok("<attestation built by the application>".to_owned())
-    /// });
+    /// }));
     /// let _config = ClientConfig::new("", "myaccount", auth);
     /// ```
-    pub fn workload_identity(
-        provider: impl Into<String>,
-        source: impl WorkloadIdentityAttestationSource + 'static,
-    ) -> Self {
+    pub fn workload_identity(config: WorkloadIdentityConfig) -> Self {
         Self {
-            kind: AuthConfigKind::WorkloadIdentity(WorkloadIdentityConfig::new(
-                provider.into(),
-                Arc::new(source),
-            )),
+            kind: AuthConfigKind::WorkloadIdentity(config),
+        }
+    }
+
+    /// Checks that `base_url` may receive this authentication's credential.
+    pub(crate) fn validate_destination(&self, base_url: &Url) -> Result<(), ConfigError> {
+        match &self.kind {
+            AuthConfigKind::WorkloadIdentity(config) => config.validate_destination(base_url),
+            _ => Ok(()),
         }
     }
 
@@ -139,8 +141,7 @@ impl fmt::Debug for AuthConfig {
                 .finish(),
             AuthConfigKind::WorkloadIdentity(config) => f
                 .debug_tuple("AuthConfig::WorkloadIdentity")
-                .field(&config.provider())
-                .field(&"<redacted>")
+                .field(config)
                 .finish(),
             #[cfg(feature = "external-browser-sso")]
             AuthConfigKind::ExternalBrowser(config) => f
@@ -337,7 +338,9 @@ mod tests {
     fn workload_identity_debug_shows_provider_and_redacts_source() {
         let debug = format!(
             "{:?}",
-            AuthConfig::workload_identity("AWS", || async { Ok("attestation-secret".to_owned()) })
+            AuthConfig::workload_identity(WorkloadIdentityConfig::new("AWS", || async {
+                Ok("attestation-secret".to_owned())
+            }))
         );
         assert!(debug.contains("AuthConfig::WorkloadIdentity"));
         assert!(debug.contains("AWS"));

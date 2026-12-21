@@ -443,6 +443,10 @@ impl ConfigError {
     pub(crate) fn client_builder_failure(source: reqwest::Error) -> Self {
         Self::HttpClientBuild(source)
     }
+
+    pub(crate) fn workload_identity(message: impl Into<String>) -> Self {
+        Self::WorkloadIdentity(message.into().into_boxed_str())
+    }
 }
 
 impl AuthError {
@@ -483,12 +487,6 @@ impl AuthError {
         Self::ExternalBrowser {
             message: message.into().into_boxed_str(),
             source: Some(source.into()),
-        }
-    }
-
-    pub(crate) fn workload_identity_destination(destination: &str) -> Self {
-        Self::WorkloadIdentityDestination {
-            destination: destination.into(),
         }
     }
 

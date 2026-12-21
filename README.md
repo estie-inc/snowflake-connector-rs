@@ -121,15 +121,15 @@ let auth = AuthConfig::oauth("OAUTH_ACCESS_TOKEN");
 
 ### Workload identity
 
-Authenticate with a workload identity attestation, requested on every login. Building the attestation is the caller's responsibility; see `AuthConfig::workload_identity` for details.
+Authenticate with a workload identity attestation, requested on every login. Building the attestation is the caller's responsibility; see `WorkloadIdentityConfig` for details.
 
 ```rust
-use snowflake_connector_rs::{AuthConfig, ClientConfig};
+use snowflake_connector_rs::{AuthConfig, ClientConfig, WorkloadIdentityConfig};
 
-let auth = AuthConfig::workload_identity("OIDC", || async {
+let auth = AuthConfig::workload_identity(WorkloadIdentityConfig::new("OIDC", || async {
     let token = tokio::fs::read_to_string("/path/to/oidc/token").await?;
     Ok(token.trim().to_owned())
-});
+}));
 let config = ClientConfig::new("", "ACCOUNT", auth);
 ```
 

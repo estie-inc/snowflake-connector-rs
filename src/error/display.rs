@@ -15,6 +15,9 @@ impl Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &*self.repr {
             Repr::Config(ConfigError::InvalidUrl(message)) => write!(f, "invalid URL: {message}"),
+            Repr::Config(ConfigError::WorkloadIdentity(message)) => {
+                write!(f, "workload identity: {message}")
+            }
             Repr::Config(ConfigError::HttpClientBuild(_source)) => {
                 f.write_str("HTTP client build error")
             }
@@ -33,12 +36,6 @@ impl Display for Error {
             #[cfg(feature = "external-browser-sso")]
             Repr::Auth(AuthError::ExternalBrowser { message, .. }) => {
                 write!(f, "external browser authentication error: {message}")
-            }
-            Repr::Auth(AuthError::WorkloadIdentityDestination { destination }) => {
-                write!(
-                    f,
-                    "workload identity: {destination} is not an https Snowflake host"
-                )
             }
             Repr::Auth(AuthError::WorkloadIdentity(_source)) => {
                 f.write_str("workload identity attestation error")
