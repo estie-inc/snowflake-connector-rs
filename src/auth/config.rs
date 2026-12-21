@@ -1,8 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use crate::auth::workload_identity::{
-    WorkloadIdentityAttestation, WorkloadIdentityConfig, WorkloadIdentityProvider,
-};
+use crate::auth::workload_identity::{WorkloadIdentityAttestationSource, WorkloadIdentityConfig};
 
 #[cfg(feature = "external-browser-sso")]
 use crate::auth::external_browser::ExternalBrowserConfig;
@@ -47,40 +45,27 @@ impl AuthConfig {
         }
     }
 
-    /// Workload identity federation: the caller proves its cloud identity
-    /// (for example its AWS IAM role) instead of sending a secret.
+    /// Workload identity federation.
     ///
-    /// - The connector asks `source` for a new attestation on every login,
-    ///   because an attestation expires.
-    /// - Snowflake finds the user from the attestation, so the username given to
-    ///   [`ClientConfig::new`](crate::ClientConfig::new) may be empty.
-    /// - The login fails, before `source` is called, unless the URL is an HTTPS
-    ///   Snowflake host (`*.snowflakecomputing.com`, `.cn` or `.mil`).
+    /// `provider` and the attestation from `source` are sent as `PROVIDER` and `TOKEN` as is;
+    /// building them is the caller's responsibility (e.g. `AWS`, `AZURE`, `GCP`, `OIDC`).
+    /// The username may be empty. Only HTTPS Snowflake hosts (`*.snowflakecomputing.com`, `.cn`, `.mil`) are accepted.
     ///
     /// ```rust
-    /// use snowflake_connector_rs::{
-    ///     AuthConfig, ClientConfig, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture,
-    ///     WorkloadIdentityProvider,
-    /// };
+    /// use snowflake_connector_rs::{AuthConfig, ClientConfig};
     ///
-    /// struct Attestation;
-    ///
-    /// impl WorkloadIdentityAttestation for Attestation {
-    ///     fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
-    ///         Box::pin(async { Ok("<attestation from the cloud provider>".to_owned()) })
-    ///     }
-    /// }
-    ///
-    /// let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, Attestation);
+    /// let auth = AuthConfig::workload_identity("OIDC", || async {
+    ///     Ok("<attestation built by the application>".to_owned())
+    /// });
     /// let _config = ClientConfig::new("", "myaccount", auth);
     /// ```
     pub fn workload_identity(
-        provider: WorkloadIdentityProvider,
-        source: impl WorkloadIdentityAttestation + 'static,
+        provider: impl Into<String>,
+        source: impl WorkloadIdentityAttestationSource + 'static,
     ) -> Self {
         Self {
             kind: AuthConfigKind::WorkloadIdentity(WorkloadIdentityConfig::new(
-                provider,
+                provider.into(),
                 Arc::new(source),
             )),
         }
@@ -348,22 +333,14 @@ mod tests {
         assert!(!debug.contains("oauth-token"));
     }
 
-    struct StaticAttestation;
-
-    impl crate::WorkloadIdentityAttestation for StaticAttestation {
-        fn attestation(&self) -> crate::WorkloadIdentityAttestationFuture<'_> {
-            Box::pin(async { Ok("attestation-secret".to_owned()) })
-        }
-    }
-
     #[test]
     fn workload_identity_debug_shows_provider_and_redacts_source() {
         let debug = format!(
             "{:?}",
-            AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, StaticAttestation)
+            AuthConfig::workload_identity("AWS", || async { Ok("attestation-secret".to_owned()) })
         );
         assert!(debug.contains("AuthConfig::WorkloadIdentity"));
-        assert!(debug.contains("Aws"));
+        assert!(debug.contains("AWS"));
         assert!(debug.contains("<redacted>"));
         assert!(!debug.contains("attestation-secret"));
     }

@@ -7,7 +7,7 @@ use crate::{
         api::AuthApiClient,
         config::{AuthConfigKind, PasscodeMode},
         wire::{LoginCredentialWire, PasscodeWire},
-        workload_identity::{self, WorkloadIdentityProvider},
+        workload_identity,
     },
     error::AuthError,
 };
@@ -32,7 +32,7 @@ pub(crate) enum PreparedLoginCredential {
         proof_key: Option<String>,
     },
     WorkloadIdentity {
-        provider: WorkloadIdentityProvider,
+        provider: String,
         token: String,
     },
 }
@@ -61,10 +61,9 @@ impl PreparedLoginCredential {
                 token,
                 proof_key: proof_key.as_deref(),
             },
-            Self::WorkloadIdentity { provider, token } => LoginCredentialWire::WorkloadIdentity {
-                provider: provider.as_wire(),
-                token,
-            },
+            Self::WorkloadIdentity { provider, token } => {
+                LoginCredentialWire::WorkloadIdentity { provider, token }
+            }
         }
     }
 
@@ -146,7 +145,7 @@ impl LoginCredentialProvider for AuthConfig {
                     .await
                     .map_err(AuthError::workload_identity)?;
                 Ok(PreparedLoginCredential::WorkloadIdentity {
-                    provider: config.provider(),
+                    provider: config.provider().to_owned(),
                     token,
                 })
             }
@@ -279,7 +278,9 @@ mod tests {
             sync::atomic::{AtomicUsize, Ordering},
         };
 
-        use crate::{ErrorKind, WorkloadIdentityAttestation, WorkloadIdentityAttestationFuture};
+        use crate::{
+            ErrorKind, WorkloadIdentityAttestationFuture, WorkloadIdentityAttestationSource,
+        };
 
         use super::*;
 
@@ -298,12 +299,11 @@ mod tests {
             }
         }
 
-        /// Counts the calls and returns a different attestation on each one.
         struct CountingAttestation {
             calls: Arc<AtomicUsize>,
         }
 
-        impl WorkloadIdentityAttestation for CountingAttestation {
+        impl WorkloadIdentityAttestationSource for CountingAttestation {
             fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
                 Box::pin(async move {
                     let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
@@ -314,7 +314,7 @@ mod tests {
 
         struct FailingAttestation;
 
-        impl WorkloadIdentityAttestation for FailingAttestation {
+        impl WorkloadIdentityAttestationSource for FailingAttestation {
             fn attestation(&self) -> WorkloadIdentityAttestationFuture<'_> {
                 Box::pin(async { Err("sts unavailable".into()) })
             }
@@ -325,7 +325,7 @@ mod tests {
             let source = CountingAttestation {
                 calls: Arc::clone(&calls),
             };
-            let auth = AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, source);
+            let auth = AuthConfig::workload_identity("AWS", source);
             (auth, calls)
         }
 
@@ -340,14 +340,14 @@ mod tests {
             assert_eq!(
                 first,
                 PreparedLoginCredential::WorkloadIdentity {
-                    provider: WorkloadIdentityProvider::Aws,
+                    provider: "AWS".to_string(),
                     token: "attestation-1".to_string(),
                 }
             );
             assert_eq!(
                 second,
                 PreparedLoginCredential::WorkloadIdentity {
-                    provider: WorkloadIdentityProvider::Aws,
+                    provider: "AWS".to_string(),
                     token: "attestation-2".to_string(),
                 }
             );
@@ -368,8 +368,7 @@ mod tests {
 
         #[tokio::test]
         async fn a_failed_attestation_keeps_its_cause_as_the_error_source() {
-            let auth =
-                AuthConfig::workload_identity(WorkloadIdentityProvider::Aws, FailingAttestation);
+            let auth = AuthConfig::workload_identity("AWS", FailingAttestation);
 
             let err = auth
                 .prepare(&snowflake_client(), context())
