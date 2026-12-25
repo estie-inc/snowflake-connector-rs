@@ -9,18 +9,18 @@ error[E0277]: `Rc<()>` cannot be sent between threads safely
   ::: src/result_cursor/typed_cursor.rs
    |
    |     pub async fn collect<C: FromIterator<T>>(self) -> Result<C> {
-   |     ----------------------------------------------------------- within this `impl Future<Output = Result<Vec<LocalRow>, snowflake_connector_rs::Error>>`
+   |                                                       --------- within this `impl Future<Output = Result<Vec<LocalRow>, snowflake_connector_rs::Error>>`
    |
    = help: within `impl Future<Output = Result<Vec<LocalRow>, snowflake_connector_rs::Error>>`, the trait `Send` is not implemented for `Rc<()>`
 note: required because it appears within the type `LocalRow`
-  --> tests/auto_trait_compile_fail/typed_collect_local_row_future_not_send.rs:16:8
+  --> tests/auto_trait_compile_fail/typed_collect_local_row_future_not_send.rs:16:17
    |
 16 | struct LocalRow(Rc<()>);
-   |        ^^^^^^^^
+   |                 ^^^^^^ required by this field
 note: required because it appears within the type `PhantomData<LocalRow>`
   --> $RUST/core/src/marker.rs
    |
-   | pub struct PhantomData<T: ?Sized>;
+   | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `alloc::raw_vec::RawVec<LocalRow>`
   --> $RUST/alloc/src/raw_vec/mod.rs
@@ -30,7 +30,7 @@ note: required because it appears within the type `alloc::raw_vec::RawVec<LocalR
 note: required because it appears within the type `Vec<LocalRow>`
   --> $RUST/alloc/src/vec/mod.rs
    |
-   | pub struct Vec<T, #[unstable(feature = "allocator_api", issue = "32838")] A: Allocator = Global> {
+   | pub struct Vec<T, #[stable(feature = "allocator_api", since = "1.100.0")] A: Allocator = Global> {
    |            ^^^
 note: required because it's used within this `async` fn body
   --> src/result_cursor/cursor.rs

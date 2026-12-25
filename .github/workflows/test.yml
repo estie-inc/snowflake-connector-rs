@@ -14,28 +14,73 @@ env:
   RUSTFLAGS: -Dwarnings
 
 jobs:
-  test:
-    name: Rust ${{ matrix.version }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        version: ["1.88", stable]
+  lint:
+    name: Lint, compile tests and docs
+    runs-on: ubuntu-latest
+
+    env:
+      RUSTUP_TOOLCHAIN: stable
 
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
 
       - uses: dtolnay/rust-toolchain@f7ccc83f9ed1e5b9c81d8a67d7ad1a747e22a561 # 2025-12-17
         with:
-          toolchain: ${{ matrix.version }}
-          components: rustfmt, clippy
+          toolchain: stable
+          # trybuild snapshots include snippets of the standard library source
+          components: rustfmt, rust-src
 
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Test derive macro
+        run: cargo test --profile ci --workspace --all-features --test derive_trybuild
+
+      - name: Test auto trait contracts
+        run: cargo test --profile ci --workspace --all-features --test auto_trait_trybuild
+
+      - name: Test documentation
+        run: cargo test --profile ci --workspace --all-features --doc
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    env:
+      RUSTUP_TOOLCHAIN: stable
+
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+
+      - uses: dtolnay/rust-toolchain@f7ccc83f9ed1e5b9c81d8a67d7ad1a747e22a561 # 2025-12-17
+        with:
+          toolchain: stable
+          components: clippy
+
       - name: Clippy
         run: cargo clippy --profile ci --workspace --lib --tests --examples --all-features -- -D warnings
+
+      - name: Test library
+        run: cargo test --profile ci --workspace --all-features --lib
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+
+    # Keep in sync with `rust-version` in Cargo.toml.
+    env:
+      RUSTUP_TOOLCHAIN: "1.88"
+
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+
+      - uses: dtolnay/rust-toolchain@f7ccc83f9ed1e5b9c81d8a67d7ad1a747e22a561 # 2025-12-17
+        with:
+          toolchain: "1.88"
 
       - name: Check default features
         run: cargo check --profile ci --workspace --lib --tests --examples
@@ -48,12 +93,3 @@ jobs:
 
       - name: Test library
         run: cargo test --profile ci --workspace --all-features --lib
-
-      - name: Test derive macro
-        run: cargo test --profile ci --workspace --all-features --test derive_trybuild
-
-      - name: Test auto trait contracts
-        run: cargo test --profile ci --workspace --all-features --test auto_trait_trybuild
-
-      - name: Test documentation
-        run: cargo test --profile ci --workspace --all-features --doc
