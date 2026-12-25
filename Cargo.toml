@@ -43,8 +43,8 @@ chrono = { version = "0.4", default-features = false, features = [
     "std",
 ] }
 flate2 = "1.1"
-http = "1.5"
-indexmap = "2.14"
+http = "1.6"
+indexmap = "2.15"
 reqwest = { version = "0.13", default-features = false, features = [
     "gzip",
     "json",
