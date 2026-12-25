@@ -1343,7 +1343,7 @@ pub(crate) fn parse_time_seconds_and_nanos(
 }
 
 pub(crate) fn decode_hex(s: &str) -> StdResult<Vec<u8>, String> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err(format!("invalid hex length: {}", s.len()));
     }
     let mut out = Vec::with_capacity(s.len() / 2);

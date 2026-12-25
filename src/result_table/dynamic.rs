@@ -391,10 +391,10 @@ fn decode_dynamic(cell: CellRef<'_>) -> CellDecodeResult<CellValue> {
             }
         }
         ColumnType::Fixed { scale, .. } => {
-            if scale.unwrap_or(0) == 0 {
-                if let Ok(v) = raw.parse::<i128>() {
-                    return Ok(CellValue::Integer(v));
-                }
+            if scale.unwrap_or(0) == 0
+                && let Ok(v) = raw.parse::<i128>()
+            {
+                return Ok(CellValue::Integer(v));
             }
             Ok(CellValue::Decimal(DecimalValue::new(raw)))
         }
