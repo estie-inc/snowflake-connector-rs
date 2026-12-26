@@ -45,7 +45,7 @@ pub(crate) struct AuthenticatorBody<'a> {
 pub(crate) struct AuthenticatorData<'a> {
     #[serde(rename = "ACCOUNT_NAME")]
     pub(crate) account_name: &'a str,
-    #[serde(rename = "LOGIN_NAME")]
+    #[serde(rename = "LOGIN_NAME", skip_serializing_if = "str::is_empty")]
     pub(crate) login_name: &'a str,
     #[serde(rename = "CLIENT_ENVIRONMENT")]
     pub(crate) client_environment: ClientEnvironment,
@@ -76,6 +76,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn authenticator_request_body_omits_empty_login_name() {
+        let body = AuthenticatorRequest {
+            account_name: "account",
+            login_name: "",
+            redirect_port: 8080,
+        }
+        .into_body(ClientEnvironment::auth_defaults(Duration::from_secs(120)));
+
+        let value = serde_json::to_value(&body).unwrap();
+        assert!(value["data"].get("LOGIN_NAME").is_none());
+    }
 
     #[test]
     fn authenticator_request_body_matches_wire_shape() {
