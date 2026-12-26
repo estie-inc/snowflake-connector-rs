@@ -32,7 +32,7 @@ members = [
 ]
 
 [workspace.package]
-rust-version = "1.88"
+rust-version = "1.89"
 version = "1.2.0"
 
 [dependencies]
@@ -62,7 +62,7 @@ tokio = { version = "1.54", features = [
     "time",
 ] }
 url = "2.5"
-uuid = { version = "1.26", features = [
+uuid = { version = "1.30", features = [
     "serde",
     "v4",
 ] }

@@ -261,4 +261,4 @@ let client = Client::new(
 
 ## MSRV
 
-The minimum supported Rust version (MSRV) is 1.88.
+The minimum supported Rust version (MSRV) is 1.89.
