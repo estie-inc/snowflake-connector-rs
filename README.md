@@ -93,6 +93,14 @@ while let Some(table) = result.next_table().await? {
 
 The authentication method is chosen with `AuthConfig`, passed to `ClientConfig::new`.
 
+Whether the username passed to `ClientConfig::new` is needed depends on the method:
+
+| Method | Username |
+| --- | --- |
+| Key-pair, password | Required |
+| OAuth, external browser SSO | Optional; pass `""` to omit it |
+| Workload identity | Not used; pass `""` |
+
 ### Key-pair
 
 Key-pair (JWT) authentication. Recommended for programmatic and unattended access. Requires the `key-pair-auth` feature (enabled by default).
@@ -124,13 +132,12 @@ let auth = AuthConfig::oauth("OAUTH_ACCESS_TOKEN");
 Authenticate with a workload identity attestation, requested on every login. Building the attestation is the caller's responsibility; see `WorkloadIdentityConfig` for details.
 
 ```rust
-use snowflake_connector_rs::{AuthConfig, ClientConfig, WorkloadIdentityConfig};
+use snowflake_connector_rs::{AuthConfig, WorkloadIdentityConfig};
 
 let auth = AuthConfig::workload_identity(WorkloadIdentityConfig::new("OIDC", || async {
     let token = tokio::fs::read_to_string("/path/to/oidc/token").await?;
     Ok(token.trim().to_owned())
 }));
-let config = ClientConfig::new("", "ACCOUNT", auth);
 ```
 
 ### Password and MFA

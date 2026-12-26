@@ -106,6 +106,13 @@ impl fmt::Debug for ProxyAuth {
 }
 
 impl ClientConfig {
+    /// Creates a configuration for `account`, authenticating with `auth`.
+    ///
+    /// Whether `username` is needed depends on the authentication method:
+    ///
+    /// - password and key pair: required.
+    /// - OAuth and external browser SSO: optional. Pass `""` to omit it.
+    /// - workload identity: not used. Pass `""`.
     pub fn new(username: impl Into<String>, account: impl Into<String>, auth: AuthConfig) -> Self {
         Self {
             username: username.into(),

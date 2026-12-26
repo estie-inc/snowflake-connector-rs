@@ -165,7 +165,7 @@ fn connect_with_configs(
     session_config: SessionConfig,
     query_config: QueryConfig,
 ) -> Result<Client> {
-    let username = env::var("SNOWFLAKE_USERNAME").expect("set SNOWFLAKE_USERNAME");
+    let username = env::var("SNOWFLAKE_USERNAME").unwrap_or_default();
     let account = env::var("SNOWFLAKE_ACCOUNT").expect("set SNOWFLAKE_ACCOUNT");
     let host = env::var("SNOWFLAKE_HOST").ok();
     let port = env::var("SNOWFLAKE_PORT")
