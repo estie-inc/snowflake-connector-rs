@@ -61,7 +61,7 @@ fn connect_with_configs(
     session_config: SessionConfig,
     query_config: QueryConfig,
 ) -> Result<Client> {
-    let username = env::var("SNOWFLAKE_USERNAME").expect("set SNOWFLAKE_USERNAME for testing");
+    let username = username();
     let account = env::var("SNOWFLAKE_ACCOUNT").expect("set SNOWFLAKE_ACCOUNT for testing");
     let host = env::var("SNOWFLAKE_HOST").ok();
     let port = env::var("SNOWFLAKE_PORT")
@@ -130,4 +130,14 @@ fn auth_method() -> AuthConfig {
     use snowflake_connector_rs::ExternalBrowserConfig;
 
     AuthConfig::external_browser(ExternalBrowserConfig::default())
+}
+
+#[cfg(not(feature = "external-browser-sso"))]
+fn username() -> String {
+    env::var("SNOWFLAKE_USERNAME").expect("set SNOWFLAKE_USERNAME for testing")
+}
+
+#[cfg(feature = "external-browser-sso")]
+fn username() -> String {
+    env::var("SNOWFLAKE_USERNAME").unwrap_or_default()
 }

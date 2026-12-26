@@ -138,7 +138,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn build_session() -> std::result::Result<Session, Box<dyn std::error::Error>> {
-    let username = env::var("SNOWFLAKE_USERNAME")?;
+    let username = env::var("SNOWFLAKE_USERNAME").unwrap_or_default();
     let account = env::var("SNOWFLAKE_ACCOUNT")?;
     let role = env::var("SNOWFLAKE_ROLE").ok();
     let warehouse = env::var("SNOWFLAKE_WAREHOUSE").ok();

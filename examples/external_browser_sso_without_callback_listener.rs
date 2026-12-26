@@ -6,7 +6,7 @@ use snowflake_connector_rs::{
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let username = env::var("SNOWFLAKE_USERNAME")?;
+    let username = env::var("SNOWFLAKE_USERNAME").unwrap_or_default();
     let account = env::var("SNOWFLAKE_ACCOUNT")?;
     let role = env::var("SNOWFLAKE_ROLE").ok();
     let warehouse = env::var("SNOWFLAKE_WAREHOUSE").ok();
