@@ -67,20 +67,14 @@ impl PreparedLoginCredential {
     }
 
     pub(crate) fn requires_request_id(&self) -> bool {
-        if matches!(
-            self,
-            Self::Password {
-                passcode: Some(_),
-                ..
-            }
-        ) {
-            return true;
+        match self {
+            Self::Password { passcode, .. } => passcode.is_some(),
+            #[cfg(feature = "external-browser-sso")]
+            Self::ExternalBrowser { .. } => true,
+            #[cfg(feature = "key-pair-auth")]
+            Self::SnowflakeJwt(_) => false,
+            Self::OAuth(_) | Self::WorkloadIdentity { .. } => false,
         }
-        #[cfg(feature = "external-browser-sso")]
-        if matches!(self, Self::ExternalBrowser { .. }) {
-            return true;
-        }
-        false
     }
 }
 
